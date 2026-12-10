@@ -1,0 +1,10 @@
+{
+  "id": "com.kurt27.naberarccorev150",
+  "version": "1.0.0",
+  "vendor": "Kurt27 Studio",
+  "type": "web",
+  "main": "index.html",
+  "title": "NABER // Arc Core v15.0",
+  "icon": "icon.png",
+  "resolution": "1920x1080"
+}

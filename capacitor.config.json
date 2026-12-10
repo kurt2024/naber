@@ -1,0 +1,9 @@
+{
+  "appId": "com.kurt27.naberarccorev150",
+  "appName": "NABER // Arc Core v15.0",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}
