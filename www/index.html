@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NABER // Arc Core v15.0</title>
+    <style>
+        :root {
+            --primary: #00f3ff;
+            --primary-glow: rgba(0, 243, 255, 0.75);
+            --primary-dim: rgba(0, 243, 255, 0.22);
+            --secondary: #0066ff;
+            --gold: #ffae00;
+            --bg-dark: #02060d;
+            --panel-bg: rgba(6, 18, 36, 0.82);
+            --text-main: #dcf9ff;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', 'Consolas', monospace; }
+        body {
+            background-color: var(--bg-dark);
+            background-image:
+                radial-gradient(circle at 50% 50%, rgba(0, 110, 255, 0.16) 0%, transparent 72%),
+                linear-gradient(rgba(0, 243, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 243, 255, 0.03) 1px, transparent 1px);
+            background-size: 100% 100%, 40px 40px, 40px 40px;
+            color: var(--text-main);
+            height: 100vh; width: 100vw; overflow: hidden;
+            display: flex; flex-direction: column; user-select: none;
+        }
+        .welcome-overlay {
+            position: fixed; inset: 0; z-index: 200;
+            background: radial-gradient(circle at 50% 50%, #061830 0%, #02060d 72%, #000205 100%);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            overflow: hidden; transition: opacity 0.85s ease, visibility 0.85s ease;
+        }
+        .welcome-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+        .welcome-grid {
+            position: absolute; inset: -20%;
+            background-image: linear-gradient(rgba(0, 243, 255, 0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 243, 255, 0.08) 1px, transparent 1px);
+            background-size: 46px 46px; transform: perspective(600px) rotateX(45deg);
+            animation: gridMove 8s linear infinite; opacity: 0.45;
+        }
+        .welcome-burst {
+            position: absolute; width: 720px; height: 720px; border-radius: 50%;
+            background: radial-gradient(circle, rgba(0, 243, 255, 0.36) 0%, rgba(0, 102, 255, 0.14) 45%, transparent 72%);
+            animation: burstExpand 2.8s cubic-bezier(0.16, 1, 0.3, 1) forwards; pointer-events: none;
+        }
+        .hero-reactor {
+            position: relative; width: 360px; height: 360px;
+            display: flex; align-items: center; justify-content: center;
+            animation: heroGrow 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .hero-ring { position: absolute; top: 50%; left: 50%; border-radius: 50%; border: 3px solid transparent; }
+        .hero-r1 { width: 350px; height: 350px; margin: -175px 0 0 -175px; border-top: 4px solid var(--primary); border-bottom: 4px solid var(--primary); box-shadow: 0 0 35px var(--primary-glow); animation: spin 3.2s linear infinite; }
+        .hero-r2 { width: 296px; height: 296px; margin: -148px 0 0 -148px; border-left: 5px dashed #7cf9ff; border-right: 5px dashed var(--secondary); box-shadow: 0 0 28px rgba(0, 153, 255, 0.7); animation: spin-reverse 2.4s linear infinite; }
+        .hero-r3 { width: 240px; height: 240px; margin: -120px 0 0 -120px; border: 3px double rgba(0, 243, 255, 0.85); box-shadow: inset 0 0 35px var(--primary-glow), 0 0 35px var(--primary-glow); animation: spin 4.5s linear infinite; }
+        .hero-r4 { width: 186px; height: 186px; margin: -93px 0 0 -93px; border-top: 4px solid var(--gold); border-bottom: 4px solid var(--primary); animation: spin-reverse 1.8s linear infinite; }
+        .hero-core {
+            width: 136px; height: 136px; border-radius: 50%;
+            background: radial-gradient(circle, #ffffff 0%, #6ef7ff 28%, #00b7ff 64%, rgba(0, 80, 220, 0.4) 100%);
+            box-shadow: 0 0 40px #ffffff, 0 0 80px var(--primary), 0 0 130px #0077ff;
+            display: flex; align-items: center; justify-content: center;
+            color: #02101f; font-weight: 900; letter-spacing: 3px; font-size: 1.25rem;
+            animation: corePulse 0.65s infinite alternate; z-index: 5;
+        }
+        .welcome-title { margin-top: 26px; font-size: 1.65rem; font-weight: 800; letter-spacing: 6px; color: #ffffff; text-shadow: 0 0 22px var(--primary), 0 0 40px var(--secondary); z-index: 5; text-align: center; }
+        .welcome-sub { margin-top: 8px; font-size: 0.9rem; letter-spacing: 2.5px; color: #9beeff; z-index: 5; text-align: center; }
+        .welcome-actions { margin-top: 22px; display: flex; gap: 14px; z-index: 5; }
+        .hero-btn {
+            background: rgba(0, 243, 255, 0.16); border: 1px solid var(--primary); color: #ffffff;
+            padding: 11px 22px; border-radius: 6px; cursor: pointer; font-size: 0.86rem; font-weight: bold;
+            letter-spacing: 2px; box-shadow: 0 0 22px rgba(0, 243, 255, 0.35); transition: transform 0.2s, background 0.2s;
+        }
+        .hero-btn:hover { background: rgba(0, 243, 255, 0.32); transform: scale(1.04); }
+        header {
+            flex-shrink: 0; display: flex; justify-content: space-between; align-items: center;
+            padding: 14px 28px; border-bottom: 1px solid var(--primary-dim); background: rgba(3, 8, 17, 0.92);
+        }
+        .brand { display: flex; align-items: center; gap: 12px; }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 12px var(--primary); }
+        .brand h1 { font-size: 1.38rem; letter-spacing: 4px; color: var(--primary); text-shadow: 0 0 12px rgba(0, 243, 255, 0.5); }
+        .user-badge { font-size: 0.72rem; padding: 3px 10px; border: 1px solid var(--primary-dim); border-radius: 12px; color: #9beeff; background: rgba(0, 243, 255, 0.06); }
+        .header-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .clock-box { text-align: right; font-size: 0.88rem; color: var(--primary); margin-right: 6px; }
+        .icon-btn {
+            background: transparent; border: 1px solid var(--primary-dim); color: var(--primary);
+            padding: 8px 11px; border-radius: 4px; cursor: pointer; font-size: 0.78rem; letter-spacing: 0.8px;
+        }
+        .icon-btn:hover { background: var(--primary-dim); box-shadow: 0 0 12px var(--primary-dim); }
+        .icon-btn.active { background: rgba(0, 243, 255, 0.16); border-color: var(--primary); }
+        main { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px 1fr 410px; gap: 20px; padding: 20px 28px; overflow: hidden; }
+        .hud-panel { height: 100%; min-height: 0; background: var(--panel-bg); border: 1px solid var(--primary-dim); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; overflow: hidden; }
+        .panel-title { flex-shrink: 0; font-size: 0.76rem; letter-spacing: 2px; color: var(--primary); border-bottom: 1px solid var(--primary-dim); padding-bottom: 6px; margin-bottom: 12px; text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; }
+        .weather-card { flex-shrink: 0; background: rgba(0, 243, 255, 0.05); border: 1px solid var(--primary-dim); border-radius: 6px; padding: 12px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px; }
+        .weather-main { display: flex; justify-content: space-between; align-items: center; }
+        .weather-temp { font-size: 1.75rem; font-weight: bold; color: var(--primary); }
+        .weather-desc { font-size: 0.78rem; color: #9beeff; text-align: right; }
+        .weather-meta { display: flex; justify-content: space-between; font-size: 0.72rem; color: #8ab8c7; border-top: 1px solid rgba(0, 243, 255, 0.12); padding-top: 6px; }
+        .sys-stat { flex-shrink: 0; margin-bottom: 10px; }
+        .sys-stat-label { display: flex; justify-content: space-between; font-size: 0.74rem; margin-bottom: 4px; color: #8ab8c7; }
+        .notes-list { flex: 1; min-height: 0; overflow-y: auto; font-size: 0.8rem; display: flex; flex-direction: column; gap: 7px; }
+        .note-item { background: rgba(0, 243, 255, 0.05); border-left: 2px solid var(--primary); padding: 7px 9px; border-radius: 0 4px 4px 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .note-item button { background: none; border: none; color: #ff5555; cursor: pointer; }
+        .center-stage { height: 100%; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .reactor-container { position: relative; width: 270px; height: 270px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+        .ring { position: absolute; top: 50%; left: 50%; border-radius: 50%; border: 2px solid transparent; }
+        .ring-1 { width: 264px; height: 264px; margin: -132px 0 0 -132px; border-top: 3px solid var(--primary); border-bottom: 3px solid var(--primary); box-shadow: 0 0 22px rgba(0, 243, 255, 0.35); animation: spin 9s linear infinite; }
+        .ring-2 { width: 216px; height: 216px; margin: -108px 0 0 -108px; border-left: 4px dashed var(--primary); border-right: 4px dashed var(--secondary); animation: spin-reverse 6s linear infinite; }
+        .ring-3 { width: 170px; height: 170px; margin: -85px 0 0 -85px; border: 2px solid rgba(0, 243, 255, 0.45); box-shadow: inset 0 0 25px rgba(0, 243, 255, 0.25); animation: spin 15s linear infinite; }
+        .core-btn {
+            position: relative; width: 124px; height: 124px; border-radius: 50%;
+            background: radial-gradient(circle, #ffffff 0%, rgba(0, 243, 255, 0.65) 36%, rgba(0, 102, 255, 0.28) 78%);
+            border: 2px solid #9beeff; box-shadow: 0 0 36px rgba(0, 243, 255, 0.65), inset 0 0 22px rgba(255, 255, 255, 0.6);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: #021124; font-weight: 900; letter-spacing: 1.5px; z-index: 5; transition: transform 0.25s, box-shadow 0.25s;
+        }
+        .core-btn:hover { transform: scale(1.06); box-shadow: 0 0 54px var(--primary); }
+        .state-thinking .ring-1, .state-thinking .ring-2 { animation-duration: 1.4s; border-color: var(--gold); }
+        .state-speaking .ring-1, .state-speaking .ring-2 { animation-duration: 1.8s; }
+        .state-speaking .core-btn { box-shadow: 0 0 65px #ffffff, 0 0 95px var(--primary); animation: corePulse 0.45s infinite alternate; }
+        .status-text { margin-top: 20px; font-size: 0.88rem; letter-spacing: 2px; color: var(--primary); text-transform: uppercase; text-align: center; }
+        .mode-sub { margin-top: 8px; font-size: 0.75rem; color: #8ab8c7; text-align: center; max-width: 440px; line-height: 1.4; }
+        .chat-box { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; padding-right: 4px; margin-bottom: 12px; user-select: text; }
+        .msg { padding: 10px 12px; border-radius: 6px; font-size: 0.86rem; line-height: 1.45; max-width: 92%; word-wrap: break-word; }
+        .msg.user { align-self: flex-end; background: rgba(0, 102, 255, 0.28); border: 1px solid rgba(0, 102, 255, 0.55); color: #fff; }
+        .msg.naber { align-self: flex-start; background: rgba(0, 243, 255, 0.09); border: 1px solid var(--primary-dim); color: var(--text-main); }
+        .msg-sender { font-size: 0.66rem; letter-spacing: 1px; opacity: 0.72; margin-bottom: 3px; display: block; }
+        .input-area { flex-shrink: 0; display: flex; gap: 8px; }
+        .input-area input { flex: 1; min-width: 0; background: rgba(0, 15, 30, 0.94); border: 1px solid var(--primary); color: #fff; padding: 11px 12px; border-radius: 4px; outline: none; font-size: 0.9rem; }
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82); z-index: 250; align-items: center; justify-content: center; }
+        .modal-content { background: #061326; border: 1px solid var(--primary); padding: 24px; border-radius: 8px; width: 420px; max-width: 90%; }
+        .modal-content h2 { color: var(--primary); font-size: 1.05rem; margin-bottom: 10px; }
+        .modal-content p { font-size: 0.82rem; color: #a0c8d8; margin-bottom: 14px; line-height: 1.4; }
+        .modal-content input { width: 100%; padding: 10px; background: #020813; border: 1px solid var(--primary-dim); color: var(--primary); border-radius: 4px; margin-bottom: 14px; }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        @keyframes spin-reverse { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+        @keyframes heroGrow { 0% { transform: scale(0.18) rotate(-90deg); opacity: 0.1; } 60% { transform: scale(1.08) rotate(10deg); opacity: 1; } 100% { transform: scale(1) rotate(0deg); opacity: 1; } }
+        @keyframes burstExpand { 0% { transform: scale(0.1); opacity: 0.95; } 100% { transform: scale(1.6); opacity: 0; } }
+        @keyframes corePulse { 0% { transform: scale(0.97); } 100% { transform: scale(1.05); } }
+        @keyframes gridMove { from { background-position: 0 0; } to { background-position: 0 46px; } }
+        @media (max-width: 950px) { body { overflow-y: auto; height: auto; } main { grid-template-columns: 1fr; overflow: visible; } .hud-panel { min-height: 220px; } }
+    </style>
+</head>
+<body>
+
+<div class="welcome-overlay" id="welcome-overlay" onclick="startShowAndEnter()">
+    <div class="welcome-grid"></div>
+    <div class="welcome-burst" id="welcome-burst"></div>
+    <div class="hero-reactor" id="hero-reactor">
+        <div class="hero-ring hero-r1"></div>
+        <div class="hero-ring hero-r2"></div>
+        <div class="hero-ring hero-r3"></div>
+        <div class="hero-ring hero-r4"></div>
+        <div class="hero-core">NABER</div>
+    </div>
+    <div class="welcome-title">ARC ÇEKİRDEĞİ v15.0 // HOŞ GELDİN FİKO</div>
+    <div class="welcome-sub">PC KONTROL • UYGULAMA BAŞLATMA • SESLİ YANIT • ROCK ŞOV</div>
+    <div class="welcome-actions">
+        <button class="hero-btn" onclick="event.stopPropagation(); playRockAnthem()">🎸 ROCK MÜZİĞİ ÇAL</button>
+        <button class="hero-btn" onclick="event.stopPropagation(); enterSystem()">⚡ SİSTEME GİR</button>
+    </div>
+</div>
+
+<header>
+    <div class="brand">
+        <div class="status-dot"></div>
+        <h1>NABER</h1>
+        <span class="user-badge">v15.0 // PC KONTROL + SESLİ YANIT</span>
+    </div>
+    <div class="header-controls">
+        <div class="clock-box">
+            <div id="clock-time">00:00:00</div>
+            <div id="clock-date" style="font-size: 0.72rem; opacity: 0.8;">YÜKLENİYOR...</div>
+        </div>
+        <button class="icon-btn" onclick="replayWelcomeShow()">🎸 AÇILIŞ ŞOVU</button>
+        <button class="icon-btn active" id="voice-btn" onclick="toggleVoice()">🔊 SESLİ YANIT: AÇIK</button>
+        <button class="icon-btn" onclick="clearLog()">🗑️ SOHBETİ TEMİZLE</button>
+        <button class="icon-btn" onclick="openSettings()">⚙️ API AYARLARI</button>
+    </div>
+</header>
+
+<main>
+    <section class="hud-panel">
+        <div class="panel-title">
+            <span>Meteoroloji // Kdz. Ereğli</span>
+            <span style="cursor:pointer;" onclick="fetchWeather(true)" title="Güncelle">↻</span>
+        </div>
+        <div class="weather-card">
+            <div class="weather-main">
+                <div class="weather-temp" id="w-temp">--°C</div>
+                <div class="weather-desc">
+                    <div id="w-icon" style="font-size:1.25rem;">📡</div>
+                    <div id="w-text">TARANIYOR...</div>
+                </div>
+            </div>
+            <div class="weather-meta">
+                <span id="w-feels">HİSSEDİLEN: --°C</span>
+                <span id="w-wind">RÜZGAR: -- km/s</span>
+            </div>
+        </div>
+
+        <div class="panel-title">PC Köprüsü & Sistem</div>
+        <div class="sys-stat">
+            <div class="sys-stat-label"><span>YEREL KÖPRÜ</span><span id="bridge-status">KONTROL...</span></div>
+        </div>
+        <div class="sys-stat">
+            <div class="sys-stat-label"><span>YAPAY ZEKA</span><span id="ai-mode-label">GEMINI 3.5 LITE</span></div>
+        </div>
+
+        <div class="panel-title" style="margin-top: 8px;">Kayıtlı Notlar</div>
+        <div class="notes-list" id="notes-list"></div>
+    </section>
+
+    <section class="center-stage">
+        <div class="reactor-container" id="reactor" onclick="replayWelcomeShow()" title="Arc Reaktörü Şovunu Tekrarla">
+            <div class="ring ring-1"></div>
+            <div class="ring ring-2"></div>
+            <div class="ring ring-3"></div>
+            <div class="core-btn">
+                <span style="font-size: 1.35rem; margin-bottom: 2px;">⚡</span>
+                <span id="core-label">ARC CORE</span>
+            </div>
+        </div>
+        <div class="status-text" id="status-text">NABER v15.0 HAZIR // KOMUT VEYA SOHBET YAZ FİKO</div>
+        <div class="mode-sub">Örnekler: "not defterini aç", "hesap makinesini aç", "sesi aç", "ekran görüntüsü al", "kopyala: merhaba", "youtube'da müzik ara"</div>
+    </section>
+
+    <section class="hud-panel">
+        <div class="panel-title">İletişim Terminali // NABER</div>
+        <div class="chat-box" id="chat-box"></div>
+        <div class="input-area">
+            <input type="text" id="text-input" placeholder="Uygulama aç, işlem yaptır veya sohbet et..." onkeydown="if(event.key==='Enter') sendMessage()">
+            <button class="icon-btn active" onclick="sendMessage()">GÖNDER</button>
+        </div>
+    </section>
+</main>
+
+<div class="modal" id="settings-modal">
+    <div class="modal-content">
+        <h2>API ANAHTARI AYARI</h2>
+        <p>Varsayılan AQ. anahtarı yüklüdür. Farklı bir anahtar kullanmak istersen aşağıya yazıp kaydedebilirsin.</p>
+        <input type="password" id="api-key-input" placeholder="AQ.Ab8RN6... veya AIzaSy...">
+        <div class="modal-actions">
+            <button class="icon-btn" onclick="resetToDefaultKey()">VARSAYILANA DÖN</button>
+            <button class="icon-btn" onclick="closeSettings()">İPTAL</button>
+            <button class="icon-btn active" onclick="saveApiKey()">KAYDET</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const DEFAULT_API_KEY = 'AQ.Ab8RN6JZrXe2fLAcDKCoOlxFqcRv4ZhV4GNkPRsWBhmgbsAOTg';
+    localStorage.setItem('naber_gemini_key', DEFAULT_API_KEY);
+    const BRIDGE_URL = 'http://127.0.0.1:5055/run';
+
+    let rockCtx = null;
+    let rockStarted = false;
+
+    function createDistortionCurve(amount = 160) {
+        const n = 44100;
+        const curve = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+            const x = (i * 2) / n - 1;
+            curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
+        }
+        return curve;
+    }
+
+    function playRockAnthem() {
+        try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!rockCtx) rockCtx = new AC();
+            if (rockCtx.state === 'suspended') rockCtx.resume();
+
+            const now = rockCtx.currentTime + 0.05;
+            const shaper = rockCtx.createWaveShaper();
+            shaper.curve = createDistortionCurve(180);
+            shaper.oversample = '4x';
+
+            const cabFilter = rockCtx.createBiquadFilter();
+            cabFilter.type = 'lowpass';
+            cabFilter.frequency.setValueAtTime(2600, now);
+
+            const masterGain = rockCtx.createGain();
+            masterGain.gain.setValueAtTime(0.22, now);
+            shaper.connect(cabFilter);
+            cabFilter.connect(masterGain);
+            masterGain.connect(rockCtx.destination);
+
+            const riff = [
+                { root: 82.41, t: 0.00, d: 0.32 },
+                { root: 82.41, t: 0.36, d: 0.22 },
+                { root: 98.00, t: 0.62, d: 0.34 },
+                { root: 110.00, t: 1.00, d: 0.42 },
+                { root: 98.00, t: 1.48, d: 0.28 },
+                { root: 82.41, t: 1.80, d: 0.32 },
+                { root: 123.47, t: 2.18, d: 0.32 },
+                { root: 110.00, t: 2.54, d: 0.32 },
+                { root: 82.41, t: 2.90, d: 0.95 }
+            ];
+
+            riff.forEach((chord) => {
+                [chord.root, chord.root * 1.498, chord.root * 2].forEach((freq, idx) => {
+                    const osc = rockCtx.createOscillator();
+                    const g = rockCtx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, now + chord.t);
+                    g.gain.setValueAtTime(0.001, now + chord.t);
+                    g.gain.linearRampToValueAtTime(idx === 0 ? 0.16 : 0.11, now + chord.t + 0.02);
+                    g.gain.exponentialRampToValueAtTime(0.001, now + chord.t + chord.d);
+                    osc.connect(g);
+                    g.connect(shaper);
+                    osc.start(now + chord.t);
+                    osc.stop(now + chord.t + chord.d + 0.03);
+                });
+
+                const bassOsc = rockCtx.createOscillator();
+                const bassGain = rockCtx.createGain();
+                bassOsc.type = 'triangle';
+                bassOsc.frequency.setValueAtTime(chord.root / 2, now + chord.t);
+                bassGain.gain.setValueAtTime(0.24, now + chord.t);
+                bassGain.gain.exponentialRampToValueAtTime(0.001, now + chord.t + chord.d);
+                bassOsc.connect(bassGain);
+                bassGain.connect(rockCtx.destination);
+                bassOsc.start(now + chord.t);
+                bassOsc.stop(now + chord.t + chord.d + 0.03);
+            });
+
+            const beats = [0.0, 0.36, 0.62, 1.0, 1.48, 1.8, 2.18, 2.54, 2.9];
+            beats.forEach((bt, i) => {
+                const kick = rockCtx.createOscillator();
+                const kGain = rockCtx.createGain();
+                kick.type = 'sine';
+                kick.frequency.setValueAtTime(135, now + bt);
+                kick.frequency.exponentialRampToValueAtTime(38, now + bt + 0.14);
+                kGain.gain.setValueAtTime(0.32, now + bt);
+                kGain.gain.exponentialRampToValueAtTime(0.001, now + bt + 0.15);
+                kick.connect(kGain);
+                kGain.connect(rockCtx.destination);
+                kick.start(now + bt);
+                kick.stop(now + bt + 0.16);
+
+                if (i % 2 === 1) {
+                    const bufferSize = rockCtx.sampleRate * 0.14;
+                    const noiseBuffer = rockCtx.createBuffer(1, bufferSize, rockCtx.sampleRate);
+                    const data = noiseBuffer.getChannelData(0);
+                    for (let j = 0; j < bufferSize; j++) data[j] = Math.random() * 2 - 1;
+                    const noise = rockCtx.createBufferSource();
+                    noise.buffer = noiseBuffer;
+                    const nGain = rockCtx.createGain();
+                    nGain.gain.setValueAtTime(0.14, now + bt);
+                    nGain.gain.exponentialRampToValueAtTime(0.001, now + bt + 0.14);
+                    noise.connect(nGain);
+                    nGain.connect(rockCtx.destination);
+                    noise.start(now + bt);
+                }
+            });
+            rockStarted = true;
+        } catch (_e) {}
+    }
+
+    let autoEnterTimer = null;
+    function startShowAndEnter() { if (!rockStarted) playRockAnthem(); enterSystem(); }
+    function enterSystem() {
+        clearTimeout(autoEnterTimer);
+        document.getElementById('welcome-overlay').classList.add('hidden');
+        document.getElementById('text-input').focus();
+    }
+    function replayWelcomeShow() {
+        const overlay = document.getElementById('welcome-overlay');
+        const hero = document.getElementById('hero-reactor');
+        const burst = document.getElementById('welcome-burst');
+        overlay.classList.remove('hidden');
+        hero.style.animation = 'none'; burst.style.animation = 'none';
+        void hero.offsetWidth;
+        hero.style.animation = ''; burst.style.animation = '';
+        rockStarted = false; playRockAnthem();
+        clearTimeout(autoEnterTimer);
+        autoEnterTimer = setTimeout(enterSystem, 4200);
+    }
+
+    let voiceOut = true;
+    let apiKey = DEFAULT_API_KEY;
+    let notes = JSON.parse(localStorage.getItem('naber_notes') || '["NABER v15.0 PC Kontrol aktif."]');
+    let history = [];
+    let pendingConfirmAction = null;
+    let speakTimer = null;
+    let speechQueue = Promise.resolve();
+
+    window.addEventListener('DOMContentLoaded', () => {
+        updateClock();
+        setInterval(updateClock, 1000);
+        fetchWeather(false);
+        setInterval(fetchWeather, 600000);
+        checkBridgeHealth();
+        renderNotes();
+        playRockAnthem();
+        document.addEventListener('pointerdown', () => { if (!rockStarted) playRockAnthem(); }, { once: true });
+        autoEnterTimer = setTimeout(enterSystem, 4200);
+        appendMsg('naber', "Hoş geldin Fiko! Artık bilgisayarda uygulama açma, ses/ekran/pano işlemleri ve tüm diğer komutları yazabilirsin.");
+    });
+
+    async function checkBridgeHealth() {
+        const el = document.getElementById('bridge-status');
+        try {
+            const res = await fetch(BRIDGE_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'ping' })
+            });
+            const data = await res.json();
+            el.innerText = data && data.ok ? 'BAĞLI (5055)' : 'HATALI';
+        } catch (_e) {
+            el.innerText = 'KAPALI';
+        }
+    }
+
+    async function runPcAction(payload) {
+        const res = await fetch(BRIDGE_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+            throw new Error(data.error || `HTTP ${res.status}`);
+        }
+        return data.output || 'İşlem tamamlandı.';
+    }
+
+    function updateClock() {
+        const now = new Date();
+        document.getElementById('clock-time').innerText = now.toLocaleTimeString('tr-TR');
+        document.getElementById('clock-date').innerText = now.toLocaleDateString('tr-TR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).toUpperCase();
+    }
+
+    function setVisualMode(mode) {
+        const reactor = document.getElementById('reactor');
+        const status = document.getElementById('status-text');
+        const label = document.getElementById('core-label');
+        reactor.classList.remove('state-thinking', 'state-speaking');
+        if (mode === 'THINKING') {
+            reactor.classList.add('state-thinking');
+            label.innerText = 'İŞLENİYOR';
+            status.innerText = 'PC İŞLEMİ / YANIT HAZIRLANIYOR...';
+        } else if (mode === 'SPEAKING') {
+            reactor.classList.add('state-speaking');
+            label.innerText = 'KONUŞUYOR';
+            status.innerText = 'NABER SESLİ YANIT VERİYOR...';
+        } else {
+            label.innerText = 'ARC CORE';
+            status.innerText = 'NABER v15.0 HAZIR // KOMUT VEYA SOHBET YAZ FİKO';
+        }
+    }
+
+    function sendMessage() {
+        const input = document.getElementById('text-input');
+        const text = input.value.trim();
+        if (!text) return;
+        input.value = '';
+        handleTextCommand(text);
+    }
+
+    function normalizeTr(str) {
+        return str
+            .toLowerCase()
+            .replace(/ı/g, 'i')
+            .replace(/ğ/g, 'g')
+            .replace(/ü/g, 'u')
+            .replace(/ş/g, 's')
+            .replace(/ö/g, 'o')
+            .replace(/ç/g, 'c')
+            .trim();
+    }
+
+    async function handleTextCommand(rawText) {
+        setVisualMode('THINKING');
+        appendMsg('user', rawText);
+        const norm = normalizeTr(rawText);
+
+        // Bekleyen kritik islem onayi
+        if (pendingConfirmAction) {
+            if (/^(evet|onay|onayla|tamam|calistir|kabul)(\s|$)/.test(norm)) {
+                const act = pendingConfirmAction;
+                pendingConfirmAction = null;
+                try {
+                    const out = await runPcAction(act);
+                    await say(`${out} Fiko.`);
+                } catch (e) {
+                    await say(`İşlem başarısız oldu Fiko: ${e.message}`);
+                }
+                return;
+            }
+            if (/^(hayir|iptal|vazgec)(\s|$)/.test(norm)) {
+                pendingConfirmAction = null;
+                await say("İşlemi iptal ettim Fiko.");
+                return;
+            }
+        }
+
+        // Bilgisayari kapat / yeniden baslat / uyku (onayli)
+        if (/bilgisayari\s*(kapat|kapa)/.test(norm) || norm === 'kapat') {
+            pendingConfirmAction = { action: 'shutdown_pc' };
+            await say("Bilgisayarı 5 saniye içinde kapatmak üzeresin Fiko. Onaylıyorsan 'evet onayla' yaz.");
+            return;
+        }
+        if (/yeniden\s*baslat|restart/.test(norm)) {
+            pendingConfirmAction = { action: 'restart_pc' };
+            await say("Bilgisayarı yeniden başlatmak üzeresin Fiko. Onaylıyorsan 'evet onayla' yaz.");
+            return;
+        }
+        if (/uyku\s*modu|uyut/.test(norm)) {
+            pendingConfirmAction = { action: 'sleep_pc' };
+            await say("Bilgisayarı uyku moduna alayım mı Fiko? Onaylıyorsan 'evet onayla' yaz.");
+            return;
+        }
+
+        // Ekran kilitle
+        if (/ekrani?\s*kilitle|kilitle/.test(norm)) {
+            try {
+                const out = await runPcAction({ action: 'lock_pc' });
+                await say(`${out} Fiko.`);
+            } catch (e) {
+                await say(`Kilitleme hatası Fiko: ${e.message}`);
+            }
+            return;
+        }
+
+        // Ekran goruntusu
+        if (/ekran\s*goruntusu|ss\s*al/.test(norm)) {
+            try {
+                const out = await runPcAction({ action: 'screenshot' });
+                await say(`${out} Fiko.`);
+            } catch (e) {
+                await say(`Ekran görüntüsü alınamadı Fiko: ${e.message}`);
+            }
+            return;
+        }
+
+        // Ses kontrolu
+        if (/sesi?\s*(sessiz|kapat|mute)/.test(norm)) {
+            try {
+                await runPcAction({ action: 'volume', direction: 'mute' });
+                await say("Ses durumu değiştirildi Fiko.");
+            } catch (e) {
+                await say(`Ses kontrolü hatası Fiko: ${e.message}`);
+            }
+            return;
+        }
+        if (/sesi?\s*(ac|arttir|yuksel)/.test(norm)) {
+            try {
+                await runPcAction({ action: 'volume', direction: 'up', steps: 5 });
+                await say("Ses seviyesi artırıldı Fiko.");
+            } catch (e) {
+                await say(`Ses kontrolü hatası Fiko: ${e.message}`);
+            }
+            return;
+        }
+        if (/sesi?\s*(kis|azalt|indir)/.test(norm)) {
+            try {
+                await runPcAction({ action: 'volume', direction: 'down', steps: 5 });
+                await say("Ses seviyesi azaltıldı Fiko.");
+            } catch (e) {
+                await say(`Ses kontrolü hatası Fiko: ${e.message}`);
+            }
+            return;
+        }
+
+        // Panoya kopyalama
+        const clipMatch = rawText.match(/^(?:panoya\s*)?(?:kopyala|copy)[:\s]+(.+)$/i);
+        if (clipMatch) {
+            try {
+                await runPcAction({ action: 'clipboard_set', text: clipMatch[1].trim() });
+                await say("Metin panoya kopyalandı Fiko.");
+            } catch (e) {
+                await say(`Kopyalama hatası Fiko: ${e.message}`);
+            }
+            return;
+        }
+
+        // Kabuk / PowerShell komutu calistirma (onayli)
+        const cmdMatch = rawText.match(/^(?:komut\s*calistir|powershell|cmd\s*calistir)[:\s]+(.+)$/i);
+        if (cmdMatch) {
+            pendingConfirmAction = { action: 'run_cmd', command: cmdMatch[1].trim() };
+            await say(`Şu komutu çalıştırmak istiyorum Fiko: ${cmdMatch[1].trim()}. Onaylıyorsan 'evet onayla' yaz.`);
+            return;
+        }
+
+        // YouTube aramasi / acma
+        if (/\byoutube\b/.test(norm)) {
+            const q = rawText.replace(/youtube'?u?\s*(da|de|ta|te)?\s*(ara|ac|calistir)?/gi, '').trim();
+            try {
+                if (q) {
+                    await runPcAction({ action: 'open_url', url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}` });
+                    await say(`YouTube'da "${q}" açılıyor Fiko.`);
+                } else {
+                    await runPcAction({ action: 'open_url', url: 'https://www.youtube.com' });
+                    await say("YouTube açılıyor Fiko.");
+                }
+            } catch (e) {
+                await say(`YouTube açılamadı Fiko: ${e.message}`);
+            }
+            return;
+        }
+
+        // Web sitesi / URL acma
+        const urlMatch = rawText.match(/(https?:\/\/[^\s]+|www\.[^\s]+|[a-z0-9-]+\.(com|org|net|tr|io|dev)[^\s]*)/i);
+        if (urlMatch && /\b(ac|aç|git|site)\b/i.test(norm)) {
+            try {
+                await runPcAction({ action: 'open_url', url: urlMatch[0] });
+                await say(`${urlMatch[0]} açılıyor Fiko.`);
+            } catch (e) {
+                await say(`Site açılamadı Fiko: ${e.message}`);
+            }
+            return;
+        }
+
+        // Uygulama / dosya / klasor acma ("X ac", "X'i ac", "X baslat")
+        const appMatch = rawText.match(/^(.+?)\s*(?:'?[ıiuü]?\s*)?(?:ac|aç|baslat|başlat|calistir|çalıştır)\s*[.!]*$/i);
+        if (appMatch) {
+            const targetName = appMatch[1].trim();
+            if (targetName && !/^(hava|saat|not|sohbet|ekran goruntusu|sesi|ses)\b/i.test(normalizeTr(targetName))) {
+                try {
+                    const out = await runPcAction({ action: 'open_app', target: targetName });
+                    await say(`${out} Fiko.`);
+                } catch (e) {
+                    await say(`"${targetName}" açılamadı Fiko: ${e.message}`);
+                }
+                return;
+            }
+        }
+
+        // Standart hizli komutlar
+        if (norm === 'merhaba' || norm.startsWith('merhaba ')) {
+            const w = await fetchWeather(false);
+            if (w) {
+                await say(`Merhaba Fiko! Kdz. Ereğli'de hava ${w.desc.toLowerCase()}, ${w.temp} derece; tüm PC komutların hazır.`);
+            } else {
+                await say("Merhaba Fiko! PC komutların ve sohbet hazır.");
+            }
+            return;
+        }
+
+        if (/hava\s*durumu|hava\s*nasil|sicaklik/.test(norm)) {
+            const w = await fetchWeather(false);
+            if (w) {
+                await say(`Kdz. Ereğli'de hava ${w.desc.toLowerCase()}, ${w.temp} derece ve rüzgar ${w.wind} kilometre saat Fiko.`);
+            } else {
+                await say("Hava durumu verisi şu an alınamadı Fiko.");
+            }
+            return;
+        }
+
+        if (norm === 'saat' || /saat\s*kac/.test(norm)) {
+            await say(`Saat şu an ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} Fiko.`);
+            return;
+        }
+
+        if (/^(not\s*al|not\s*ekle)\b/i.test(norm)) {
+            const noteText = rawText.replace(/^(not\s*al|not\s*ekle)[:\s]*/i, '').trim();
+            if (noteText) {
+                notes.push(noteText);
+                localStorage.setItem('naber_notes', JSON.stringify(notes));
+                renderNotes();
+                await say(`Notunu kaydettim Fiko: "${noteText}".`);
+            } else {
+                await say("Neyi not almamı istersin Fiko?");
+            }
+            return;
+        }
+
+        // Serbest sohbet -> Gemini
+        const answer = await queryGemini(rawText);
+        await say(answer);
+    }
+
+    async function queryGemini(prompt) {
+        const activeKey = (apiKey || DEFAULT_API_KEY || '').trim();
+        history.push({ role: 'user', parts: [{ text: prompt }] });
+
+        const payload = {
+            systemInstruction: {
+                parts: [{
+                    text: "Senin adın NABER. Kullanıcının adı Fiko. Kullanıcı sana yazarak ulaşır, sen sesli ve yazılı yanıt verirsin. Samimi, akıcı, doğal ve sesli dinlemeye uygun kısa-öz yanıtlar ver."
+                }]
+            },
+            contents: history.slice(-12)
+        };
+
+        const endpoints = [
+            {
+                label: 'GEMINI-3.5-FLASH-LITE',
+                url: `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(activeKey)}`
+            },
+            {
+                label: 'VERTEX-3.5-FLASH-LITE',
+                url: `https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(activeKey)}`
+            },
+            {
+                label: 'GEMINI-3.8-FLASH',
+                url: `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(activeKey)}`
+            },
+            {
+                label: 'VERTEX-3.8-FLASH',
+                url: `https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(activeKey)}`
+            }
+        ];
+
+        let lastErr = '';
+
+        for (const ep of endpoints) {
+            try {
+                const res = await fetch(ep.url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const json = await res.json();
+                if (json.error) {
+                    lastErr = `${ep.label}: ${json.error.message || res.status}`;
+                    continue;
+                }
+                const out = json.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (out) {
+                    const cleanOut = out.trim();
+                    history.push({ role: 'model', parts: [{ text: cleanOut }] });
+                    document.getElementById('ai-mode-label').innerText = ep.label;
+                    return cleanOut;
+                }
+            } catch (e) {
+                lastErr = `${ep.label}: ${e && e.message ? e.message : 'Ağ hatası'}`;
+            }
+        }
+
+        history.pop();
+        return `Yanıt alınamadı Fiko (${lastErr || 'servis hatası'}).`;
+    }
+
+    function pickTurkishVoice() {
+        if (!('speechSynthesis' in window)) return null;
+        const voices = window.speechSynthesis.getVoices() || [];
+        return voices.find(v => (v.lang || '').toLowerCase().startsWith('tr')) || voices[0] || null;
+    }
+
+    function say(text) {
+        appendMsg('naber', text);
+        const clean = text.replace(/[*#_`]/g, '').trim();
+
+        speechQueue = speechQueue.then(() => new Promise((resolve) => {
+            if (!voiceOut || !('speechSynthesis' in window) || !clean) {
+                setVisualMode('IDLE');
+                resolve();
+                return;
+            }
+            setVisualMode('SPEAKING');
+            try { window.speechSynthesis.resume(); window.speechSynthesis.cancel(); } catch (_e) {}
+
+            let finished = false;
+            const done = () => {
+                if (finished) return;
+                finished = true;
+                clearTimeout(speakTimer);
+                setVisualMode('IDLE');
+                resolve();
+            };
+
+            const utter = new SpeechSynthesisUtterance(clean);
+            const chosenVoice = pickTurkishVoice();
+            if (chosenVoice) utter.voice = chosenVoice;
+            utter.lang = 'tr-TR';
+            utter.rate = 1.05;
+            utter.onend = done;
+            utter.onerror = done;
+
+            const guardMs = Math.min(25000, Math.max(2500, clean.length * 85));
+            speakTimer = setTimeout(done, guardMs);
+
+            try { window.speechSynthesis.speak(utter); } catch (_e) { done(); }
+        })).catch(() => setVisualMode('IDLE'));
+
+        return speechQueue;
+    }
+
+    function toggleVoice() {
+        voiceOut = !voiceOut;
+        const btn = document.getElementById('voice-btn');
+        btn.innerText = voiceOut ? '🔊 SESLİ YANIT: AÇIK' : '🔇 SESLİ YANIT: KAPALI';
+        btn.classList.toggle('active', voiceOut);
+        if (!voiceOut && window.speechSynthesis) {
+            window.speechSynthesis.cancel();
+            clearTimeout(speakTimer);
+            setVisualMode('IDLE');
+        }
+    }
+
+    function appendMsg(sender, text) {
+        const box = document.getElementById('chat-box');
+        const div = document.createElement('div');
+        div.className = `msg ${sender}`;
+        div.innerHTML = `<span class="msg-sender">${sender === 'user' ? 'FİKO' : 'NABER'}</span>${text.replace(/\n/g, '<br>')}`;
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+    }
+
+    function clearLog() {
+        history = [];
+        pendingConfirmAction = null;
+        document.getElementById('chat-box').innerHTML = '';
+        appendMsg('naber', "Sohbet geçmişi temizlendi Fiko.");
+    }
+
+    async function fetchWeather(feedback = false) {
+        try {
+            const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=41.2814&longitude=31.4225&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=Europe%2FIstanbul');
+            const data = await res.json();
+            const c = data.current;
+            const codes = { 0: ['AÇIK GÖKYÜZÜ', '☀️'], 1: ['AZ BULUTLU', '🌤️'], 2: ['PARÇALI BULUTLU', '⛅'], 3: ['ÇOK BULUTLU', '☁️'], 45: ['SİSLİ', '🌫️'], 61: ['HAFİF YAĞMURLU', '🌧️'], 63: ['YAĞMURLU', '🌧️'], 80: ['SAĞANAK YAĞIŞLI', '🌦️'], 95: ['FIRTINA', '⛈️'] };
+            const [desc, icon] = codes[c.weather_code] || ['DEĞİŞKEN', '🌡️'];
+            const w = { temp: Math.round(c.temperature_2m), feels: Math.round(c.apparent_temperature), wind: Math.round(c.wind_speed_10m), desc };
+            document.getElementById('w-temp').innerText = `${w.temp}°C`;
+            document.getElementById('w-icon').innerText = icon;
+            document.getElementById('w-text').innerText = desc;
+            document.getElementById('w-feels').innerText = `HİSSEDİLEN: ${w.feels}°C`;
+            document.getElementById('w-wind').innerText = `RÜZGAR: ${w.wind} km/s`;
+            if (feedback) say(`Hava durumu güncellendi Fiko: ${w.temp} derece, ${desc.toLowerCase()}.`);
+            return w;
+        } catch (_e) { document.getElementById('w-text').innerText = 'VERİ YOK'; return null; }
+    }
+
+    function renderNotes() {
+        const list = document.getElementById('notes-list');
+        list.innerHTML = '';
+        notes.forEach((n, idx) => {
+            const row = document.createElement('div');
+            row.className = 'note-item';
+            row.innerHTML = `<span>${n}</span><button onclick="deleteNote(${idx})">✕</button>`;
+            list.appendChild(row);
+        });
+    }
+
+    function deleteNote(idx) {
+        notes.splice(idx, 1);
+        localStorage.setItem('naber_notes', JSON.stringify(notes));
+        renderNotes();
+    }
+
+    function openSettings() {
+        document.getElementById('api-key-input').value = apiKey;
+        document.getElementById('settings-modal').style.display = 'flex';
+    }
+    function closeSettings() { document.getElementById('settings-modal').style.display = 'none'; }
+    function resetToDefaultKey() {
+        apiKey = DEFAULT_API_KEY;
+        localStorage.setItem('naber_gemini_key', apiKey);
+        closeSettings();
+        say("Varsayılan AQ API anahtarına dönüldü Fiko.");
+    }
+    function saveApiKey() {
+        const val = document.getElementById('api-key-input').value.trim();
+        apiKey = val || DEFAULT_API_KEY;
+        localStorage.setItem('naber_gemini_key', apiKey);
+        closeSettings();
+        say("API anahtarı güncellendi Fiko.");
+    }
+</script>
+</body>
+</html>
